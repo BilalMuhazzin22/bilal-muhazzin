@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://bilalmuhazzin22.github.io/bilal-muhazzin/sitemap.xml
