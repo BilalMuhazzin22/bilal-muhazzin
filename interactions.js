@@ -131,7 +131,7 @@
         else t=(at-1+(progress-samples[at-1])/(samples[at]-samples[at-1]))/500
       }
       path.style.setProperty('--drawn',t)
-      // Avoid a gap at the join between the scaled route and the badge cord.
+      // Draw the full length when the route is complete.
       path.style.strokeDasharray = t === 1 ? 'none' : ''
       const p = path.getPointAtLength(t*length)
       point.setAttribute('cx',p.x)
@@ -166,7 +166,7 @@
       if(!shortcuts.hidden)goQuick(false)
       if(hub.classList.contains('is-open'))goMenu(false)
     }
-    const topColor=visible?'#f9f9f9':html.dataset.scene==='day'?'#e8dbff':'#24183f'
+    const topColor=visible?(project||sections[0]<1?'#f9f9f9':'#100e18'):html.dataset.scene==='day'?'#e8dbff':'#24183f'
     if(documentBar.content!==topColor) documentBar.content=topColor
     progressLine.style.setProperty('--read',range>0?clamp01(scrollY/range):0)
     if (intro.top<h+120 && intro.bottom>0) {
@@ -175,9 +175,9 @@
     }
     if (contact<h && intro.bottom>0) endSign.style.setProperty('--spin',reading?'0deg':((h-contact)*.19)+'deg')
     if(project)return
-    if(wordsBox.bottom>=-50 && wordsBox.top<=h+50){
+    if(wordsBox && wordsBox.bottom>=-50 && wordsBox.top<=h+50){
       const progress=reading?1:clamp01((h*.94-wordsBox.top)/(h*.44))
-      words.forEach((w,i)=>w.style.setProperty('--reveal',(.2+.8*clamp01((progress*(words.length+3)-i)/3)).toFixed(3)))
+      words.forEach((w,i)=>w.style.setProperty('--reveal',(.62+.38*clamp01((progress*(words.length+3)-i)/3)).toFixed(3)))
     }
     if (box.bottom >= -100 && box.top <= h+100 && box.height) {
       const p=reading ? 1:clamp01((h*.72-box.top)/box.height)
@@ -245,7 +245,7 @@
   function checkStack(){
     if(isProject())return
     deck.style.removeProperty('--job-size')
-    const reading = deck.querySelector('details[open],summary:focus-visible')
+    const reading = deck.querySelector('details[open],:focus-visible')
     if (reading || reduce.matches || !desktopStack.matches) {
       deck.classList.remove('can-stack')
       return
@@ -269,6 +269,7 @@
     }
   }
   checkStack()
+  reduce.addEventListener('change',checkStack)
   deck.addEventListener('focusin',preserveJob)
   deck.addEventListener('focusout',()=>requestAnimationFrame(checkStack))
   deck.addEventListener('toggle',preserveJob,true)
@@ -281,6 +282,19 @@
   qs('a[href="#archive"]').addEventListener('click',()=>archive.open=true)
   window.addEventListener('hashchange',openArchive)
   openArchive()
+
+  // An earlier answer can collapse above the newly opened question.
+  // Keep that question in view below the fixed menu, including on short screens.
+  for (const item of all('.faq-list details')) {
+    qs('summary',item).addEventListener('click',()=>requestAnimationFrame(()=>{
+      if (!item.open) return
+      const rect = item.getBoundingClientRect()
+      const margin = Math.ceil(hub.getBoundingClientRect().bottom) + 14
+      if (rect.top < margin || rect.top > innerHeight - 120) {
+        window.scrollBy({top:rect.top-margin,behavior:'instant'})
+      }
+    }))
+  }
 
   // A damped pendulum for the pass. Dragging moves the cord, a tap turns the card over.
   const sling = qs('.sling'), badgeButton = qs('.id-pass')
@@ -375,25 +389,27 @@
       if(!reduce.matches)toolBelt.scrollLeft=0
     }
   })
-  const reportButtons = all('.switch-report button')
-  const reportLinks = all('.report-links a')
-  function showReport(idx){
-    reportButtons.forEach((btn,i)=>{
-      btn.setAttribute('aria-pressed',String(i===idx))
-      document.getElementById(btn.getAttribute('aria-controls')).hidden=i!==idx
-      reportLinks[i].hidden=i!==idx
-    })
+  // The accessible names and the no-script view always contain the final values.
+  // Count once as results enter the viewport, with no placeholder or layout shift.
+  if ('IntersectionObserver' in window && !reduce.matches) {
+    const results = new IntersectionObserver(entries=>{
+      for(const entry of entries) {
+        if(!entry.isIntersecting)continue
+        const el=entry.target, value=Number(el.dataset.total)
+        results.unobserve(el)
+        if(reduce.matches||document.hidden)continue
+        let start
+        const update=now=>{
+          start??=now
+          const p=reduce.matches||document.hidden ? 1 : clamp01((now-start)/740)
+          el.textContent=String(Math.round(value*(1-(1-p)**3)))
+          if(p<1)requestAnimationFrame(update)
+        }
+        requestAnimationFrame(update)
+      }
+    },{threshold:.65})
+    for(const el of all('[data-total]'))if(+el.dataset.total>1)results.observe(el)
   }
-  reportButtons.forEach((btn,i)=>{
-    btn.addEventListener('click',()=>showReport(i))
-    btn.addEventListener('keydown',e=>{
-      if(!['ArrowLeft','ArrowRight'].includes(e.key))return
-      e.preventDefault()
-      const j=(i+(e.key==='ArrowLeft'?-1:1)+reportButtons.length)%reportButtons.length
-      showReport(j)
-      reportButtons[j].focus({preventScroll:true})
-    })
-  })
 
 
   const time = qs('[data-local]')
