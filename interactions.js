@@ -15,20 +15,7 @@
     }
   }
   const header = qs('.mast'), menu = qs('.menu-toggle')
-  const theme = qs('.scene-toggle')
   if (header) {
-    const setScene = day => {
-      html.dataset.scene = day ? 'day' : 'dusk'
-      theme.setAttribute('aria-pressed', String(day))
-      theme.title = day ? 'Switch to dusk mode' : 'Switch to day mode'
-      const mainScene = !!qs('.hero')
-      qs('meta[name="theme-color"]').content = mainScene ? (day ? '#e8dbff' : '#24183f') : (day ? '#f9f8ff' : '#100e18')
-    }
-    setScene(html.dataset.scene === 'day')
-    theme.addEventListener('click', () => {
-      setScene(html.dataset.scene !== 'day')
-      try { localStorage.setItem('bilal-sky', html.dataset.scene) } catch {}
-    })
     function showMenu(open) {
       header.classList.toggle('open', open)
       menu.setAttribute('aria-expanded', String(open))
@@ -106,7 +93,6 @@
   const clamp01 = n => Math.min(1,Math.max(0,n))
   // Work becomes active at the first campaign, including when returning from a case study.
   const areas = tabs.map(a=>qs('#'+(a.dataset.tab==='projects'?'results':a.dataset.tab)))
-  const workSection=qs('#projects')
   const workTab = tabs.findIndex(a=>a.dataset.tab==='projects')
   const sequence = qs('.intro-sequence')
   const origin = qs('.portrait-origin'), landing = qs('.portrait-destination')
@@ -151,51 +137,53 @@
     lastWord = cursor
   }
 
-  // Both anchors stay in normal flow. Scroll to #about for the finished state.
-  // Spread the reading time over a little extra space as the portrait travels.
+  // Measure the two untransformed anchors. Drive the portrait and first
+  // line from one scroll position so they stay together in either direction.
   let previousPath
   function movePortrait(start,end,scene,aboutTop){
     const height=scene.height, span=aboutTop-scene.top
     if (!start.width || !end.width || !height || span<=0) return
-    const pad=Math.max(0,span-height)
-    const offset=-scene.top
-    const delay=Math.min(.48*height,Math.max(0,start.bottom-scene.top-innerHeight+12))
-    const size=Math.min(1,end.width/start.width)
-    const distance=(end.top-start.top)+(end.height-start.height)/2-pad
+    const from=start.top-scene.top, to=end.top-aboutTop
+    const offset=Math.min(span,Math.max(0,-scene.top))
+    // Let an initially cropped portrait enter the viewport on short screens.
+    const delay=Math.max(0,Math.min(from-88,from+start.height-innerHeight+12,height*.45))
     const t=clamp01((offset-delay)/(span-delay))
-    if (previousPath && previousPath.t===t && previousPath.size===size &&
-        previousPath.h===innerHeight && Math.abs(previousPath.distance-distance)<.01) return
-    previousPath={t,size,distance,h:innerHeight}
-    // Measure the original line position, not the translated text. Short
-    // landscape screens can read the rest by continuing to scroll as usual.
-    const lineTop=biography.offsetTop+biography.offsetParent.offsetTop
-    const startAt=Math.min(height-40,Math.max(delay,height+lineTop-.825*innerHeight))
-    const reading=clamp01((offset-startAt)/(span-startAt))
-    // Ease in and out, limiting the speed so the copy never moves backwards.
-    const ease=Math.min(.13,.6*(height-startAt)/(span-startAt))
-    const ramp=x=>x*x/(2*ease)
-    const paced=(reading<ease?ramp(reading):reading>1-ease?1-ease-ramp(1-reading):reading-ease/2)/(1-ease)
-    const hold=pad*paced
-    const p=clamp01((offset-hold-delay)/(height-delay))
-    // Short landscape screens need an earlier reduction in size to keep
-    // the chin and the first line clear of one another under the menu.
+    if(previousPath && previousPath.t===t && previousPath.span===span &&
+       previousPath.h===innerHeight && previousPath.start===start.width &&
+       previousPath.end===end.width && Math.abs(previousPath.to-to)<.01) return
+    previousPath={t,span,h:innerHeight,start:start.width,end:end.width,to}
+
+    const remaining=1-t
     const compact=clamp01((570-innerHeight)/155)
-    const scale=size+(1-size)*(1-t)**(1.25+compact*.78)
-    const clearance=Math.min(18,start.width*.028)*(1-compact)*16*(t*(1-t))**2
-    const travel=distance*smooth(p)+(height-delay)*p*(1-p)**2+hold-clearance
+    const size=end.width+(start.width-end.width)*remaining**(1.43+.52*compact)
+    const scale=size/start.width
+    // Ease the top edge between the two anchors. With a centred transform,
+    // account for the shrinking radius so the portrait never dips down first.
+    const top=from-delay+(to-from+delay)*smooth(t)
+    const travel=top-from+Math.max(delay,offset)+(size-start.width)/2
+    const space=height-from-start.height+to+end.height
+    const bottom=top+size
+    const gap=space*remaining**4.25
+    const shift=bottom+gap-(to+end.height+span-Math.max(delay,offset))
     const style=sequence.style
     style.setProperty('--travel',travel.toFixed(3)+'px')
     style.setProperty('--portrait-scale',scale.toFixed(6))
     style.setProperty('--bubble-scale',(1/scale).toFixed(4))
-    style.setProperty('--bio-shift',(hold-pad).toFixed(3)+'px')
-    for (const [key,until] of [['role',.21],['cue',.10],['floor',.30]]){
-      const opacity=1-smooth(p/until)
+    style.setProperty('--bio-shift',shift.toFixed(3)+'px')
+
+    const overflow=Math.max(0,height-innerHeight)
+    const leaving=Math.max(0,offset-overflow)/Math.min(height,innerHeight)
+    for (const [key,until] of [['role',.32],['floor',.25]]){
+      const opacity=1-smooth(leaving/until)
       style.setProperty('--'+key+'-opacity',opacity.toFixed(3))
-      style.setProperty('--'+key+'-visibility',opacity<.06?'hidden':'visible')
+      style.setProperty('--'+key+'-visibility',opacity<.02?'hidden':'visible')
     }
-    style.setProperty('--role-offset',Math.min(travel*.91,distance*.27).toFixed(2)+'px')
-    // Finish before the anchor so rounding at fractional pixels cannot dim the last word.
-    lightWords(clamp01(reading/(.975+compact*.015)))
+    style.setProperty('--role-offset',Math.max(0,Math.min(travel*.85-overflow,height*.22)).toFixed(2)+'px')
+    // Start once the paragraph has entered the viewport. Leave a small
+    // reading pause before the anchor, also covering subpixel scroll rounding.
+    const first=.265+.065*compact
+    const ready=clamp01((t-first)/(.958-first))
+    lightWords(ready)
     sequence.classList.add('travel-ready')
     if(t>0)sequence.classList.add('has-scrolled')
   }
@@ -249,7 +237,6 @@
     const wordsBox = statement?.getBoundingClientRect()
     const box = routeBox?.getBoundingClientRect()
     const reading=reduce.matches
-    const lightSection=project || workSection.getBoundingClientRect().top<1
     if(!project){
       if(reading){
         sequence.classList.remove('travel-ready')
@@ -270,8 +257,7 @@
       if(!shortcuts.hidden)goQuick(false)
       if(hub.classList.contains('is-open'))goMenu(false)
     }
-    const sky=html.dataset.scene==='day'?'#e8dbff':'#24183f'
-    const topColor=visible?(lightSection?'#f9f9f9':'#100e18'):sky
+    const topColor=visible?'#f9f9f9':'#e8dbff'
     if(documentBar.content!==topColor) documentBar.content=topColor
     progressLine.style.setProperty('--read',range>0?clamp01(scrollY/range):0)
     if (intro.top<h+120 && intro.bottom>0) {
