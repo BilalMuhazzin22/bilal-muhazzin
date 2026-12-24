@@ -348,6 +348,7 @@ summary::-webkit-details-marker{display:none}
 @media(max-width:370px){
   .role{font-size:6.4vw}
   .hero .mast-actions{gap:5px}
+  #speech,.hello-hint{left:56%;top:4%;max-width:41vw;padding:.54em .62em}
   .hero-floor .location time{display:none}
 }
 
