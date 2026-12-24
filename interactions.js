@@ -143,7 +143,7 @@
     style.setProperty('--role-offset',Math.min(travel*.91,distance*.27).toFixed(2)+'px')
     style.setProperty('--title-entry',smooth((t-.33)/.33).toFixed(4))
     style.setProperty('--copy-entry',smooth((t-.42)/.35).toFixed(4))
-    style.setProperty('--links-entry',smooth((t-.53)/.34).toFixed(4))
+    style.setProperty('--detail-entry',smooth((t-.53)/.34).toFixed(4))
     sequence.classList.add('travel-ready')
     if(t>0)sequence.classList.add('has-scrolled')
   }
