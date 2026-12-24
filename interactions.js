@@ -112,38 +112,90 @@
   const origin = qs('.portrait-origin'), landing = qs('.portrait-destination')
   const smooth = t => { t=clamp01(t); return t*t*(3-2*t) }
 
-  // The untransformed anchors are the only source of geometry. No fixed overlay,
-  // scroll interception or extra scrolling distance, even when jumping to an anchor.
+  // Keep the biography in a single, selectable paragraph. Split only text nodes
+  // so links, emphasis and the original spaces still read as continuous text.
+  const biography = qs('.about-text')
+  const terms = []
+  if (biography) {
+    const walker = document.createTreeWalker(biography, NodeFilter.SHOW_TEXT)
+    const nodes = []
+    while (walker.nextNode()) nodes.push(walker.currentNode)
+    for (const node of nodes) {
+      const fragment = document.createDocumentFragment()
+      for (const token of node.data.split(/(\s+)/)) {
+        if (!token) continue
+        if (/^\s+$/.test(token)) fragment.append(token)
+        else {
+          const word = document.createElement('span')
+          word.className = 'bio-word'
+          word.textContent = token
+          fragment.append(word)
+          terms.push(word)
+        }
+      }
+      node.replaceWith(fragment)
+    }
+  }
+  let lastWord = -1
+  function lightWords(progress) {
+    // Soften the edge over three words. Update just the words crossed since
+    // the last painted frame, even after fast scrolls and direction changes.
+    const fade = 3, cursor = progress * (terms.length + fade - 1)
+    if (cursor === lastWord) return
+    const first = lastWord < 0 ? 0 : Math.max(0, Math.floor(Math.min(cursor,lastWord)-fade))
+    const stop = lastWord < 0 ? terms.length : Math.min(terms.length, Math.ceil(Math.max(cursor,lastWord))+1)
+    for (let i = first; i < stop; i++) {
+      const amount = smooth((cursor-i)/fade)
+      terms[i].style.setProperty('--light',(.14 + .86*amount).toFixed(3))
+    }
+    lastWord = cursor
+  }
+
+  // Both anchors stay in normal flow. Scroll to #about for the finished state.
+  // Spread the reading time over a little extra space as the portrait travels.
   let previousPath
-  function movePortrait(start,end,sectionTop,aboutTop){
-    if (!start.width || !end.width || aboutTop<=sectionTop) return
-    // In landscape, scroll the entire face into view before holding it on screen.
-    const span=aboutTop-sectionTop
-    const delay=Math.min(.48*span,Math.max(0,start.bottom-sectionTop-innerHeight+12))
-    const t=clamp01((-sectionTop-delay)/(span-delay))
+  function movePortrait(start,end,scene,aboutTop){
+    const height=scene.height, span=aboutTop-scene.top
+    if (!start.width || !end.width || !height || span<=0) return
+    const pad=Math.max(0,span-height)
+    const offset=-scene.top
+    const delay=Math.min(.48*height,Math.max(0,start.bottom-scene.top-innerHeight+12))
     const size=Math.min(1,end.width/start.width)
-    const distance=(end.top-start.top)+(end.height-start.height)/2
+    const distance=(end.top-start.top)+(end.height-start.height)/2-pad
+    const t=clamp01((offset-delay)/(span-delay))
     if (previousPath && previousPath.t===t && previousPath.size===size &&
-        Math.abs(previousPath.distance-distance)<.01) return
-    previousPath={t,size,distance}
-    // Follow the viewport at the beginning. Match the speed of the biography
-    // exactly at the end, so crossing the landing point has no step in velocity.
-    const travel=distance*smooth(t)+(span-delay)*t*(1-t)**2
-    const scale=size+(1-size)*(1-t)**1.65
+        previousPath.h===innerHeight && Math.abs(previousPath.distance-distance)<.01) return
+    previousPath={t,size,distance,h:innerHeight}
+    // Measure the original line position, not the translated text. Short
+    // landscape screens can read the rest by continuing to scroll as usual.
+    const lineTop=biography.offsetTop+biography.offsetParent.offsetTop
+    const startAt=Math.min(height-40,Math.max(delay,height+lineTop-.825*innerHeight))
+    const reading=clamp01((offset-startAt)/(span-startAt))
+    // Ease in and out, limiting the speed so the copy never moves backwards.
+    const ease=Math.min(.13,.6*(height-startAt)/(span-startAt))
+    const ramp=x=>x*x/(2*ease)
+    const paced=(reading<ease?ramp(reading):reading>1-ease?1-ease-ramp(1-reading):reading-ease/2)/(1-ease)
+    const hold=pad*paced
+    const p=clamp01((offset-hold-delay)/(height-delay))
+    // Short landscape screens need an earlier reduction in size to keep
+    // the chin and the first line clear of one another under the menu.
+    const compact=clamp01((570-innerHeight)/155)
+    const scale=size+(1-size)*(1-t)**(1.25+compact*.78)
+    const clearance=Math.min(18,start.width*.028)*(1-compact)*16*(t*(1-t))**2
+    const travel=distance*smooth(p)+(height-delay)*p*(1-p)**2+hold-clearance
     const style=sequence.style
     style.setProperty('--travel',travel.toFixed(3)+'px')
     style.setProperty('--portrait-scale',scale.toFixed(6))
     style.setProperty('--bubble-scale',(1/scale).toFixed(4))
-    // Clear the centred controls before the face crosses them on its way down.
+    style.setProperty('--bio-shift',(hold-pad).toFixed(3)+'px')
     for (const [key,until] of [['role',.21],['cue',.10],['floor',.30]]){
-      const opacity=1-smooth(t/until)
+      const opacity=1-smooth(p/until)
       style.setProperty('--'+key+'-opacity',opacity.toFixed(3))
       style.setProperty('--'+key+'-visibility',opacity<.06?'hidden':'visible')
     }
     style.setProperty('--role-offset',Math.min(travel*.91,distance*.27).toFixed(2)+'px')
-    style.setProperty('--title-entry',smooth((t-.33)/.33).toFixed(4))
-    style.setProperty('--copy-entry',smooth((t-.42)/.35).toFixed(4))
-    style.setProperty('--detail-entry',smooth((t-.53)/.34).toFixed(4))
+    // Finish before the anchor so rounding at fractional pixels cannot dim the last word.
+    lightWords(clamp01(reading/(.975+compact*.015)))
     sequence.classList.add('travel-ready')
     if(t>0)sequence.classList.add('has-scrolled')
   }
@@ -202,8 +254,8 @@
       if(reading){
         sequence.classList.remove('travel-ready')
         previousPath=null
-      } else if(scene.bottom>=0 || previousPath?.t!==1){
-        movePortrait(origin.getBoundingClientRect(),landing.getBoundingClientRect(),scene.top,sections[0])
+      } else if(sections[0]>=0 || previousPath?.t!==1){
+        movePortrait(origin.getBoundingClientRect(),landing.getBoundingClientRect(),scene,sections[0])
       }
     }
     const current = contact < h*.32 ? -1 : project ? workTab : Math.max(0,sections.filter(s=>s<h*.32).length-1)
@@ -250,7 +302,7 @@
       previousPath=null
       queuePage()
     })
-    for(const element of [document.body,hero,origin,landing])if(element)resize.observe(element)
+    for(const element of [document.body,hero,origin,landing,biography])if(element)resize.observe(element)
   }
   document.fonts?.ready.then(queuePage)
   html.classList.add('js')

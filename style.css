@@ -91,12 +91,13 @@ summary::-webkit-details-marker{display:none}
   }
   .travel-ready .scroll-link{opacity:var(--cue-opacity,1);visibility:var(--cue-visibility,visible)}
   .travel-ready .hero :is(.side,.hero-floor) :focus-visible{scroll-margin-block:100px}
-  .travel-ready .bio-copy>*{
-    opacity:var(--entry,1);transform:translateY(calc((1 - var(--entry,1))*26px))
+  /* Let the text travel more slowly than the scroll without intercepting gestures.
+     The native #about anchor is the point where all the words are visible. */
+  .js .intro-sequence>.folio{padding-top:min(68svh,790px);background:#100e18}
+  .travel-ready .bio-copy,.travel-ready .bio::before,.travel-ready .bio::after{
+    transform:translate3d(0,var(--bio-shift,0px),0)
   }
-  .travel-ready .about-lead{--entry:var(--copy-entry,1)}
-  .travel-ready .about-text{--entry:var(--detail-entry,1)}
-  .travel-ready .bio-intro{--entry:var(--title-entry,1)}
+  .travel-ready .about-text .bio-word{opacity:var(--light,1)}
 }
 @media (prefers-reduced-motion:no-preference) and ((max-width:780px) or (max-aspect-ratio:4/5)){
   .travel-ready .hero :is(.side,.hero-floor){
@@ -724,52 +725,74 @@ img[data-violet]{filter:url(#violet-art)}
 .stop>div{transition:opacity .42s,transform .48s var(--curve)}
 .stop.waiting>div{opacity:.83;transform:translateY(9px)}
 
-/* The landing space follows the dock and stays centred on the hero axis. */
+/* The landing space is centred on the hero axis. Leave room for the floating nav. */
 .bio{
-  --landing-size:clamp(136px,24svh,232px);
-  --landing-top:clamp(102px,12svh,134px);
-  position:relative;isolation:isolate;text-align:center;color:var(--dusk);
-  background:radial-gradient(ellipse 50% 50% at 50% 25%,#d9c6ff,transparent 94%),
-    radial-gradient(ellipse 43% 70% at 92% 10%,#f4dff8,transparent),
-    linear-gradient(#e7defc,#f7f4ff 66%,#f5f3fb)
+  --landing-size:clamp(154px,28.5svh,284px);
+  --landing-top:clamp(96px,13svh,160px);
+  --bio-paper:#100e18;--bio-ink:#f7f4ff;--bio-accent:#d0b9ff;
+  --halo:radial-gradient(ellipse 48% 49% at 50% 50%,#865dce78,transparent),
+    radial-gradient(ellipse 35% 42% at 59% 48%,#9d5fac38,transparent);
+  position:relative;isolation:isolate;text-align:center;color:var(--bio-ink);
+  background:var(--bio-paper);display:grid;align-content:center;
+  min-height:min(95svh,1260px)
+}
+[data-scene=day] .bio{
+  --bio-paper:#f6f3fc;--bio-ink:var(--dusk);--bio-accent:var(--violet);
+  --halo:linear-gradient(#100e18 2%,#211735 18%,#51377b 40%,#9772ceaa 65%,transparent 92%),
+    radial-gradient(ellipse 70% 80% at 50% 14%,#cbb1ff,transparent),
+    linear-gradient(#eadfff,var(--bio-paper) 97%)
 }
 #why-hire{position:absolute;top:0;left:0}
 .bio::before,.bio::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
 .bio::before{
-  opacity:.32;background:url("assets/contours.svg") center top/100% 100% no-repeat;
-  mask-image:linear-gradient(90deg,black,transparent 36%,transparent 64%,black)
+  top:-1px;background-color:var(--bio-paper);background-image:var(--halo);
+  background-size:100% calc(var(--landing-size)*1.34 + var(--landing-top));background-repeat:no-repeat
 }
 .bio::after{
-  bottom:auto;height:calc(var(--landing-size) + var(--landing-top));
-  background:linear-gradient(#100e18,#211735 21%,#51377b 49%,#9772ceaa 74%,transparent)
+  opacity:.23;background:url("assets/contours.svg") center top/100% 100% no-repeat;
+  mask-image:linear-gradient(90deg,black,transparent 28%,transparent 72%,black),linear-gradient(transparent 0%,black 19% 79%,transparent 100%);
+  mask-composite:intersect
 }
-.bio-body{padding:var(--landing-top) 0 clamp(52px,7svh,90px)}
-.portrait-destination{width:var(--landing-size);aspect-ratio:1;margin:0 auto clamp(12px,2.1svh,24px)}
-.bio-copy{max-width:880px;margin-inline:auto}
-.bio .eyebrow{justify-content:center}
-.bio .floret{color:var(--violet)}
-.about-lead{
-  margin:clamp(14px,2.3svh,24px) auto 0;max-width:41ch;
-  font-size:clamp(1.45rem,2.55vw,2.55rem);font-weight:490;
-  line-height:1.2;letter-spacing:-.043em;text-wrap:balance
-}
-.about-lead strong{color:var(--violet);font-weight:560}
-.about-lead strong span{white-space:nowrap}
+.bio-body{padding:var(--landing-top) 0 clamp(48px,7.5svh,100px)}
+.portrait-destination{width:var(--landing-size);aspect-ratio:1;margin:0 auto clamp(17px,2.75svh,32px)}
+.bio-copy{position:relative;margin-inline:auto}
 .about-text{
-  margin:clamp(16px,2.75svh,27px) auto 0;max-width:58ch;
-  font-size:clamp(1rem,1.31vw,1.2rem);line-height:1.55;
-  color:#49425e;text-wrap:balance
+  margin:0 auto;
+  max-width:32.5em;font-size:clamp(1.125rem,min(1.75vw,2.78svh),1.75rem);
+  font-weight:415;line-height:1.53;letter-spacing:-.023em;
+  text-wrap:pretty;overflow-wrap:break-word
+}
+.about-text strong{color:var(--bio-accent);font-weight:520}
+@media(min-width:560px){
+  .about-text strong{white-space:nowrap}
+}
+@media(min-width:761px) and (max-aspect-ratio:5/4){
+  .about-text{font-size:clamp(1.18rem,min(2.75vw,2.66svh),1.55rem)}
 }
 @media(max-width:760px){
-  .bio{--landing-size:clamp(106px,min(41vw,20svh),178px);--landing-top:88px}
-  .bio-body{padding-bottom:44px}
-  .bio::before{opacity:.23;background-size:135% 100%}
-  .about-lead{font-size:clamp(1.27rem,5.7vw,1.62rem);line-height:1.26;letter-spacing:-.036em}
-  .about-text{font-size:1rem;line-height:1.5}
+  .bio{--landing-size:clamp(124px,min(48vw,23.5svh),218px);--landing-top:84px}
+  .bio-body{padding-bottom:42px}
+  .bio::after{opacity:.16;background-size:118% 100%}
+  .about-text{font-size:clamp(1rem,min(4.7vw,2.22svh),1.25rem);line-height:1.51;letter-spacing:-.021em}
 }
-@media(max-height:670px){
-  .bio-body{padding-bottom:36px}
-  .about-lead,.about-text{margin-top:12px}
+@media(max-height:715px){
+  .bio-body{padding-bottom:32px}
+  .portrait-destination{margin-bottom:15px}
+  .about-text{line-height:1.46}
+}
+@media(max-width:480px) and (max-height:715px){
+  .bio{--landing-top:80px;--landing-size:clamp(123px,22.5svh,161px)}
+  .bio-body{padding-bottom:24px}
+  .about-text{font-size:clamp(.9375rem,2.46svh,1rem);line-height:1.42}
+}
+@media(max-height:500px){
+  .bio{--landing-top:82px;--landing-size:clamp(138px,36.6svh,158px)}
+  .bio .bio-body{width:calc(100% - 36px);max-width:760px;padding-bottom:20px}
+  .portrait-destination{margin-bottom:12px}
+  .about-text{font-size:clamp(.9375rem,4svh,1rem);line-height:1.38;max-width:45em}
+}
+@media(forced-colors:active),print{
+  .travel-ready .about-text .bio-word{opacity:1}
 }
 /* With motion off, let both sections scroll normally. */
 @media (prefers-reduced-motion:reduce){.portrait-destination{--still:block}}
