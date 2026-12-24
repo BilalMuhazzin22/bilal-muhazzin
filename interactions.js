@@ -163,7 +163,9 @@
     const travel=top-from+Math.max(delay,offset)+(size-start.width)/2
     const space=height-from-start.height+to+end.height
     const bottom=top+size
-    const gap=space*remaining**4.25
+    // Close the gap as the hero fades, then keep the first line tucked
+    // under the portrait for the rest of the reveal, in either direction.
+    const gap=space*(1-smooth(t/.34))**2
     const shift=bottom+gap-(to+end.height+span-Math.max(delay,offset))
     const style=sequence.style
     style.setProperty('--travel',travel.toFixed(3)+'px')
@@ -173,7 +175,7 @@
 
     const overflow=Math.max(0,height-innerHeight)
     const leaving=Math.max(0,offset-overflow)/Math.min(height,innerHeight)
-    for (const [key,until] of [['role',.32],['floor',.25]]){
+    for (const [key,until] of [['role',.255],['floor',.2]]){
       const opacity=1-smooth(leaving/until)
       style.setProperty('--'+key+'-opacity',opacity.toFixed(3))
       style.setProperty('--'+key+'-visibility',opacity<.02?'hidden':'visible')
@@ -181,8 +183,8 @@
     style.setProperty('--role-offset',Math.max(0,Math.min(travel*.85-overflow,height*.22)).toFixed(2)+'px')
     // Start once the paragraph has entered the viewport. Leave a small
     // reading pause before the anchor, also covering subpixel scroll rounding.
-    const first=.265+.065*compact
-    const ready=clamp01((t-first)/(.958-first))
+    const first=.19+.07*compact
+    const ready=clamp01((t-first)/(.91-first))
     lightWords(ready)
     sequence.classList.add('travel-ready')
     if(t>0)sequence.classList.add('has-scrolled')
