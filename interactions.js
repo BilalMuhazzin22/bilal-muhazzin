@@ -104,7 +104,49 @@
   quick.addEventListener('focusout',e=>{if(e.relatedTarget && !quick.contains(e.relatedTarget))goQuick(false)})
   window.addEventListener('resize',()=>goMenu(false))
   const clamp01 = n => Math.min(1,Math.max(0,n))
-  const areas = ['projects','expertise','about','experience','faq'].map(id=>qs('#'+id))
+  // Work becomes active at the first campaign, including when returning from a case study.
+  const areas = tabs.map(a=>qs('#'+(a.dataset.tab==='projects'?'results':a.dataset.tab)))
+  const workSection=qs('#projects')
+  const workTab = tabs.findIndex(a=>a.dataset.tab==='projects')
+  const sequence = qs('.intro-sequence')
+  const origin = qs('.portrait-origin'), landing = qs('.portrait-destination')
+  const smooth = t => { t=clamp01(t); return t*t*(3-2*t) }
+
+  // The untransformed anchors are the only source of geometry. No fixed overlay,
+  // scroll interception or extra scrolling distance, even when jumping to an anchor.
+  let previousPath
+  function movePortrait(start,end,sectionTop,aboutTop){
+    if (!start.width || !end.width || aboutTop<=sectionTop) return
+    // In landscape, scroll the entire face into view before holding it on screen.
+    const span=aboutTop-sectionTop
+    const delay=Math.min(.48*span,Math.max(0,start.bottom-sectionTop-innerHeight+12))
+    const t=clamp01((-sectionTop-delay)/(span-delay))
+    const size=Math.min(1,end.width/start.width)
+    const distance=(end.top-start.top)+(end.height-start.height)/2
+    if (previousPath && previousPath.t===t && previousPath.size===size &&
+        Math.abs(previousPath.distance-distance)<.01) return
+    previousPath={t,size,distance}
+    // Follow the viewport at the beginning. Match the speed of the biography
+    // exactly at the end, so crossing the landing point has no step in velocity.
+    const travel=distance*smooth(t)+(span-delay)*t*(1-t)**2
+    const scale=size+(1-size)*(1-t)**1.65
+    const style=sequence.style
+    style.setProperty('--travel',travel.toFixed(3)+'px')
+    style.setProperty('--portrait-scale',scale.toFixed(6))
+    style.setProperty('--bubble-scale',(1/scale).toFixed(4))
+    // Clear the centred controls before the face crosses them on its way down.
+    for (const [key,until] of [['role',.21],['cue',.10],['floor',.30]]){
+      const opacity=1-smooth(t/until)
+      style.setProperty('--'+key+'-opacity',opacity.toFixed(3))
+      style.setProperty('--'+key+'-visibility',opacity<.06?'hidden':'visible')
+    }
+    style.setProperty('--role-offset',Math.min(travel*.91,distance*.27).toFixed(2)+'px')
+    style.setProperty('--title-entry',smooth((t-.33)/.33).toFixed(4))
+    style.setProperty('--copy-entry',smooth((t-.42)/.35).toFixed(4))
+    style.setProperty('--links-entry',smooth((t-.53)/.34).toFixed(4))
+    sequence.classList.add('travel-ready')
+    if(t>0)sequence.classList.add('has-scrolled')
+  }
   const contactZone = qs('.contact'), invitation = qs('.invite'), endSign = qs('.wordmark img')
   const footerLinks = qs('.end-block')
   const documentBar = qs('meta[name="theme-color"]')
@@ -145,7 +187,8 @@
     frameId=0
     const h=innerHeight
     const project=isProject()
-    const visible=project || hero.getBoundingClientRect().bottom < h*.65
+    const scene=project?null:hero.getBoundingClientRect()
+    const visible=project || scene.bottom < h*.65
     const sections = project?[]:areas.map(el=>el.getBoundingClientRect().top)
     const contact = contactZone.getBoundingClientRect().top
     const range = html.scrollHeight-h
@@ -154,7 +197,16 @@
     const wordsBox = statement?.getBoundingClientRect()
     const box = routeBox?.getBoundingClientRect()
     const reading=reduce.matches
-    const current = contact < h*.32 ? -1 : project ? 0 : Math.max(0,sections.filter(s=>s<h*.32).length-1)
+    const lightSection=project || workSection.getBoundingClientRect().top<1
+    if(!project){
+      if(reading){
+        sequence.classList.remove('travel-ready')
+        previousPath=null
+      } else if(scene.bottom>=0 || previousPath?.t!==1){
+        movePortrait(origin.getBoundingClientRect(),landing.getBoundingClientRect(),scene.top,sections[0])
+      }
+    }
+    const current = contact < h*.32 ? -1 : project ? workTab : Math.max(0,sections.filter(s=>s<h*.32).length-1)
     if (current!==activeTab){
       activeTab=current
       tabs.forEach((a,i)=>i===current?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'))
@@ -166,7 +218,8 @@
       if(!shortcuts.hidden)goQuick(false)
       if(hub.classList.contains('is-open'))goMenu(false)
     }
-    const topColor=visible?(project||sections[0]<1?'#f9f9f9':'#100e18'):html.dataset.scene==='day'?'#e8dbff':'#24183f'
+    const sky=html.dataset.scene==='day'?'#e8dbff':'#24183f'
+    const topColor=visible?(lightSection?'#f9f9f9':'#100e18'):sky
     if(documentBar.content!==topColor) documentBar.content=topColor
     progressLine.style.setProperty('--read',range>0?clamp01(scrollY/range):0)
     if (intro.top<h+120 && intro.bottom>0) {
@@ -192,7 +245,14 @@
   function queuePage(){if(!frameId)frameId=requestAnimationFrame(updatePage)}
   for(const evt of ['scroll','resize','pageshow','hashchange'])window.addEventListener(evt,queuePage,{passive:true})
   reduce.addEventListener('change',queuePage)
-  if('ResizeObserver' in window)new ResizeObserver(queuePage).observe(document.body)
+  if('ResizeObserver' in window){
+    const resize=new ResizeObserver(()=>{
+      previousPath=null
+      queuePage()
+    })
+    for(const element of [document.body,hero,origin,landing])if(element)resize.observe(element)
+  }
+  document.fonts?.ready.then(queuePage)
   html.classList.add('js')
   queuePage()
   if (!hero) return
@@ -296,54 +356,6 @@
     }))
   }
 
-  // A damped pendulum for the pass. Dragging moves the cord, a tap turns the card over.
-  const sling = qs('.sling'), badgeButton = qs('.id-pass')
-  let angle=-6, angularV=0, targetAngle=-6, swinging=0, lastTick=0, drag=null, dragged=false
-  function tickBadge(t){
-    const dt=Math.min(1/30,(t-lastTick)/1000 || 1/60)
-    lastTick=t
-    angularV+=(targetAngle-angle)*dt*72
-    angularV*=Math.exp(-dt*6)
-    angle+=angularV*dt
-    sling.style.setProperty('--tilt',angle.toFixed(3)+'deg')
-    swinging=0
-    if(Math.abs(targetAngle-angle)>.015 || Math.abs(angularV)>.06) swing()
-  }
-  function swing(){if (!reduce.matches && !swinging)swinging=requestAnimationFrame(tickBadge)}
-  badgeButton.addEventListener('pointerdown',e=>{
-    dragged=false
-    if(reduce.matches || !e.isPrimary || e.button!==0) return
-    drag={x:e.clientX,y:e.clientY,angle}
-    badgeButton.setPointerCapture(e.pointerId)
-  })
-  badgeButton.addEventListener('pointermove',e=>{
-    if(!drag || reduce.matches)return
-    const dist=e.clientX-drag.x
-    if(Math.abs(dist)<6&&!dragged)return
-    dragged=true
-    targetAngle=Math.min(24,Math.max(-24,drag.angle-dist*.22))
-    swing()
-  })
-  function dropBadge(){drag=null;targetAngle=-6;swing()}
-  badgeButton.addEventListener('lostpointercapture',dropBadge)
-  badgeButton.addEventListener('pointercancel',dropBadge)
-  badgeButton.addEventListener('click',e=>{
-    if(dragged && e.detail){dragged=false;return}
-    const back=badgeButton.getAttribute('aria-pressed')!=='true'
-    badgeButton.setAttribute('aria-pressed',String(back))
-    angularV=back?88:-68
-    swing()
-  })
-  if('IntersectionObserver' in window){
-    const drop = new IntersectionObserver(entries=>{
-      if(entries[0].isIntersecting&&!drag){angularV=95;swing()}
-    },{threshold:.5})
-    drop.observe(sling)
-  }
-  reduce.addEventListener('change',()=>{
-    if(reduce.matches){cancelAnimationFrame(swinging);swinging=0;sling.style.removeProperty('--tilt');angularV=0;angle=targetAngle=-6}
-  })
-
   // The duplicate row is purely for the loop. Keyboard users have the full, stationary skill index.
   const belt = qs('.tool-belt .train'), duplicate=belt.firstElementChild.cloneNode(true)
   duplicate.setAttribute('aria-hidden','true')
@@ -422,7 +434,7 @@
   updateTime()
   setInterval(updateTime, 30000)
   const speech = qs('#speech'), hello = qs('.hello'), portrait = qs('.portrait')
-  const layer = qs('.aurora')
+  const layer = qs('.aurora'), stage = qs('.intro-sequence')
   const greetings = ['Hey, I’m Bilal!', 'Namaste!', 'Marhaba!', 'Glad you’re here!']
   let speaking, nextGreeting = 0
   let inView = true
@@ -583,10 +595,10 @@
       paintGaze()
     }
   }
-  hero.addEventListener('pointerenter',point,{passive:true})
-  hero.addEventListener('pointermove',point,{passive:true})
-  hero.addEventListener('pointerleave',neutral)
-  hero.addEventListener('pointercancel',neutral)
+  stage.addEventListener('pointerenter',point,{passive:true})
+  stage.addEventListener('pointermove',point,{passive:true})
+  stage.addEventListener('pointerleave',neutral)
+  stage.addEventListener('pointercancel',neutral)
   window.addEventListener('blur',neutral)
   pointer.addEventListener('change',neutral)
   function syncMotion(){
@@ -601,7 +613,7 @@
       portrait.classList.toggle('offstage',!inView)
       if (!inView) quiet()
       syncMotion()
-    }).observe(hero)
+    }).observe(portrait)
   }
   art.src = sprite.getAttribute('href')
 })()
